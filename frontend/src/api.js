@@ -9,3 +9,11 @@ export const fetchTaxHistory = () => API.get('/tax/history');
 export const deleteTaxRecord = (id) => API.delete(`/tax/history/${id}`);
 export const askTaxCopilot = (question, recordId = null) =>
   API.post('/chat', { question, record_id: recordId });
+
+export const parseDocument = (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return API.post('/parse-document', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+};

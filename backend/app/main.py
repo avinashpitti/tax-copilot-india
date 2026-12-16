@@ -5,6 +5,9 @@ from typing import List
 from app.schemas import TaxInput, TaxComparisonResponse, SavedTaxRecordResponse, ChatRequest, ChatResponse
 from app.services.rag_service import ask_tax_copilot
 
+from fastapi import FastAPI, Depends, HTTPException, File, UploadFile
+from app.services.document_parser import parse_csv_statement, parse_form16_pdf
+
 from app.database import engine, Base, get_db
 from app import models
 from app.schemas import TaxInput, TaxComparisonResponse, SavedTaxRecordResponse
@@ -67,6 +70,29 @@ def calculate_and_save_tax(payload: TaxInput, db: Session = Depends(get_db)):
 
     result.record_id = db_record.id
     return result
+
+
+@app.post("/api/parse-document")
+async def parse_uploaded_document(file: UploadFile = File(...)):
+    filename = file.filename or "upload"
+    lower_name = filename.lower()
+    content = await file.read()
+
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        if lower_name.endswith(".csv"):
+            extracted = parse_csv_statement(content, filename)
+        elif lower_name.endswith(".pdf"):
+            extracted = parse_form16_pdf(content, filename)
+        else:
+            raise HTTPException(status_code=400, detail="Only .pdf (Form-16) and .csv files are supported.")
+        return {"filename": filename, "extracted_data": extracted}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to parse document: {str(e)}")
 
 
 @app.get("/api/tax/history", response_model=List[SavedTaxRecordResponse])

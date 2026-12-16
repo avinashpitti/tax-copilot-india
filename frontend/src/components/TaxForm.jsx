@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { parseDocument } from '../api';
 
 export default function TaxForm({ onCalculate, loading }) {
   const [formData, setFormData] = useState({
@@ -19,6 +20,9 @@ export default function TaxForm({ onCalculate, loading }) {
     sec_24b_home_loan: 0,
   });
 
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState(null);
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
@@ -32,6 +36,50 @@ export default function TaxForm({ onCalculate, loading }) {
     }));
   };
 
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    setUploadMessage(null);
+
+    try {
+      const res = await parseDocument(file);
+      const extracted = res.data.extracted_data || {};
+
+      setFormData((prev) => ({
+        ...prev,
+        profile_name: extracted.profile_name || extracted.scenario_name || prev.profile_name,
+        age_bracket: extracted.age_bracket || prev.age_bracket,
+        is_salaried: extracted.is_salaried ?? prev.is_salaried,
+        is_metro_city: extracted.is_metro_city ?? prev.is_metro_city,
+        gross_salary: Number(extracted.gross_salary ?? prev.gross_salary) || 0,
+        basic_salary: Number(extracted.basic_salary ?? prev.basic_salary) || 0,
+        hra_received: Number(extracted.hra_received ?? prev.hra_received) || 0,
+        rent_paid: Number(extracted.rent_paid ?? extracted.annual_rent_paid ?? prev.rent_paid) || 0,
+        other_income: Number(extracted.other_income ?? prev.other_income) || 0,
+        sec_80c: Number(extracted.sec_80c ?? extracted.deduction_80c ?? prev.sec_80c) || 0,
+        sec_80ccd_1b: Number(extracted.sec_80ccd_1b ?? extracted.deduction_80ccd_1b ?? prev.sec_80ccd_1b) || 0,
+        sec_80d_self: Number(extracted.sec_80d_self ?? extracted.deduction_80d_self ?? prev.sec_80d_self) || 0,
+        sec_80d_parents: Number(extracted.sec_80d_parents ?? extracted.deduction_80d_parents ?? prev.sec_80d_parents) || 0,
+        sec_24b_home_loan: Number(extracted.sec_24b_home_loan ?? extracted.deduction_24b_home_loan ?? prev.sec_24b_home_loan) || 0,
+      }));
+
+      setUploadMessage({
+        type: 'success',
+        text: `Auto-filled from "${res.data.filename}". Review values and click Compare Regimes & Save.`,
+      });
+    } catch (err) {
+      setUploadMessage({
+        type: 'danger',
+        text: err.response?.data?.detail || err.message || 'Failed to parse document.',
+      });
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     onCalculate(formData);
@@ -43,6 +91,38 @@ export default function TaxForm({ onCalculate, loading }) {
         1. Income & Deduction Details (Annual ₹)
       </div>
       <div className="card-body">
+        <div className="p-3 mb-3 bg-light border rounded">
+          <div className="d-flex justify-content-between align-items-center mb-2">
+            <span className="small fw-semibold text-dark">
+              Auto-Fill from Form-16 (.pdf) or Salary CSV
+            </span>
+            <a
+              href={`${import.meta.env.BASE_URL}sample_salary_statement.csv`}
+              download="sample_salary_statement.csv"
+              className="small text-decoration-none fw-semibold"
+            >
+              Download Sample CSV
+            </a>
+          </div>
+          <input
+            type="file"
+            accept=".pdf,.csv"
+            className="form-control form-control-sm"
+            onChange={handleFileUpload}
+            disabled={uploading}
+          />
+          {uploading && (
+            <div className="small text-primary mt-2">
+              Parsing document and extracting tax figures...
+            </div>
+          )}
+          {uploadMessage && (
+            <div className={`small text-${uploadMessage.type} mt-2`}>
+              {uploadMessage.text}
+            </div>
+          )}
+        </div>
+
         <div className="row g-3">
           <div className="col-md-6">
             <label className="form-label small fw-semibold">Scenario Name</label>
