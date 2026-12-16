@@ -1,0 +1,35 @@
+# Environment & Secrets (NEVER commit .env)
+.env
+*.env
+!.env.example
+
+# Python Virtual Environments & Cache
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Vector Database & Local Uploads
+backend/chroma_db/
+chroma_db/
+*.sqlite3
+uploads/
+
+# React / Node
+node_modules/
+frontend/dist/
+frontend/build/
+.vite/
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+
+vector_store.json
