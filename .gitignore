@@ -30,3 +30,6 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+
+vector_store.json

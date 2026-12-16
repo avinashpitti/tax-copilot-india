@@ -2,6 +2,8 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
+from app.schemas import TaxInput, TaxComparisonResponse, SavedTaxRecordResponse, ChatRequest, ChatResponse
+from app.services.rag_service import ask_tax_copilot
 
 from app.database import engine, Base, get_db
 from app import models
@@ -78,3 +80,42 @@ def delete_tax_record(record_id: int, db: Session = Depends(get_db)):
     db.delete(record)
     db.commit()
     return {"message": f"Record {record_id} deleted"}
+
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+def chat_with_tax_copilot(payload: ChatRequest, db: Session = Depends(get_db)):
+    try:
+        user_context = None
+
+        if payload.record_id is not None:
+            record = db.query(models.TaxRecord).filter(models.TaxRecord.id == payload.record_id).first()
+            if not record:
+                raise HTTPException(status_code=404, detail=f"Tax record {payload.record_id} not found")
+
+            unused_80c = max(0.0, 150000.0 - min(record.sec_80c, 150000.0))
+            unused_nps = max(0.0, 50000.0 - min(record.sec_80ccd_1b, 50000.0))
+
+            user_context = (
+                f"- Profile: {record.profile_name} (FY {record.financial_year}, Age: {record.age_bracket})\n"
+                f"- Gross Salary: ₹{record.gross_salary:,.0f} | Other Income: ₹{record.other_income:,.0f}\n"
+                f"- Basic Salary: ₹{record.basic_salary:,.0f} | HRA Received: ₹{record.hra_received:,.0f} | Rent Paid: ₹{record.rent_paid:,.0f}\n"
+                f"- Claimed 80C: ₹{record.sec_80c:,.0f} (Unused 80C headroom: ₹{unused_80c:,.0f})\n"
+                f"- Claimed 80CCD(1B) NPS: ₹{record.sec_80ccd_1b:,.0f} (Unused NPS headroom: ₹{unused_nps:,.0f})\n"
+                f"- Claimed 80D (Self + Parents): ₹{record.sec_80d_self + record.sec_80d_parents:,.0f}\n"
+                f"- Claimed 24(b) Home Loan Interest: ₹{record.sec_24b_home_loan:,.0f}\n"
+                f"- Old Regime Tax: ₹{record.old_regime_tax:,.0f} | New Regime Tax: ₹{record.new_regime_tax:,.0f}\n"
+                f"- Recommended Regime: {record.recommended_regime} (Saves ₹{record.tax_savings:,.0f})"
+            )
+
+        rag_result = ask_tax_copilot(question=payload.question, user_tax_context=user_context)
+
+        return ChatResponse(
+            answer=rag_result["answer"],
+            sources_used=rag_result["sources_used"],
+            personalized_with_record_id=payload.record_id,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

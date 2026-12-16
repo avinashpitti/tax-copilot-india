@@ -67,3 +67,14 @@ class SavedTaxRecordResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(..., min_length=2, description="User's tax question")
+    record_id: int | None = Field(default=None, description="Optional MySQL tax_records ID for personalized advice")
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    sources_used: List[str]
+    personalized_with_record_id: int | None = None
