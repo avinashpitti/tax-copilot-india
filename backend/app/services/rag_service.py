@@ -14,6 +14,13 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 KNOWLEDGE_FILE = BASE_DIR / "knowledge_base" / "indian_income_tax_rules.md"
 VECTOR_STORE_FILE = BASE_DIR / "vector_store.json"
 
+CANDIDATE_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+]
+
 
 def _get_embedding(text: str) -> list[float]:
     response = client.models.embed_content(
@@ -21,6 +28,7 @@ def _get_embedding(text: str) -> list[float]:
         contents=text,
     )
     return response.embeddings[0].values
+
 
 def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     a = np.array(vec_a, dtype=np.float32)
@@ -75,7 +83,7 @@ def ask_tax_copilot(question: str, user_tax_context: str | None = None) -> dict:
     retrieved_docs = [text for _, text in scored_chunks[:3]]
     context_rules = "\n\n---\n\n".join(retrieved_docs)
 
-    # 2. Generate grounded answer using Gemini
+    # 2. Generate grounded answer using Gemini with automatic 503/429 model fallback
     system_instruction = (
         "You are an AI Personal Tax & Wealth Co-Pilot for Indian taxpayers. "
         "Answer questions accurately using ONLY the provided Indian Income Tax Reference rules "
@@ -95,14 +103,29 @@ def ask_tax_copilot(question: str, user_tax_context: str | None = None) -> dict:
 {question}
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash",
-        contents=prompt,
-        config={
-            "system_instruction": system_instruction,
-            "temperature": 0.2,
-        },
-    )
+    response = None
+    last_error = None
+
+    for model_name in CANDIDATE_MODELS:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "system_instruction": system_instruction,
+                    "temperature": 0.2,
+                },
+            )
+            break
+        except Exception as e:
+            last_error = e
+            error_msg = str(e)
+            if "503" in error_msg or "UNAVAILABLE" in error_msg or "429" in error_msg or "NOT_FOUND" in error_msg:
+                continue
+            raise
+
+    if response is None:
+        raise last_error
 
     return {
         "answer": response.text,
