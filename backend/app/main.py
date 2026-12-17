@@ -146,4 +146,11 @@ def chat_with_tax_copilot(payload: ChatRequest, db: Session = Depends(get_db)):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Chat error: {e}")  # stays in Render logs for you to debug
+    error_text = str(e)
+    if "503" in error_text or "UNAVAILABLE" in error_text or "429" in error_text:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI advisor is temporarily busy. Please try again in a few seconds."
+        )
+    raise HTTPException(status_code=500, detail="Something went wrong while generating advice.")
